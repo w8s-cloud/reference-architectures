@@ -1,0 +1,32 @@
+name: Move VMs from vSphere
+tagline: One VM at a time from vSphere into KubeVirt, for the VMs that cannot be containerised yet - CDI copies the disks, no migration operator.
+description: |
+  For the VMs that stay VMs for now, after the software that can move has
+  moved off them. Each install brings one VM: CDI copies its disks
+  straight from vCenter (VDDK, the VM powered off) or from an exported
+  disk image, and a KubeVirt VirtualMachine boots from them on the
+  cluster's nodes. The vSphere VM stays, powered off, as the way back.
+
+  The VM boots with SATA disks and an e1000e NIC, so a VMware guest needs
+  no new drivers; switch to virtio once its drivers are installed. It runs
+  on the pod network and is published with an HTTPRoute like any Service,
+  or keeps its address on its VLAN through Multus.
+
+  It needs the VMs on Kubernetes architecture on the same cluster, and the
+  cluster's agent must allow VMs in app installs
+  (capabilities.apps.vms). For the vddk source, a read-only vCenter
+  account and a VDDK image the customer builds (VMware's licence does not
+  let us ship it).
+
+  Not covered: warm migration, guest conversion with virt-v2v, and bulk
+  plans. For those, Forklift, installed outside w8s, as part of a spike.
+  The migration inventory (an RVTools export, a path and a wave per VM)
+  will be part of this entry; it is not built yet.
+tags: [KubeVirt, CDI, vSphere, Migration, VMware exit]
+category: other
+namespace: vm-migration
+logo: logo.svg
+source: https://github.com/w8s-cloud/charts/tree/main/charts/w8s-vm-import
+chart:
+  url: oci://oci.w8s.cloud/charts/w8s-vm-import
+  version: 0.1.0
