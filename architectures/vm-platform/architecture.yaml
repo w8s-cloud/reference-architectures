@@ -21,10 +21,13 @@ description: |
   Otherwise bring your own default StorageClass - Rook-Ceph or your
   SAN's CSI driver, with RWX block volumes for live migration.
 
-  The cluster must allow it: the chart brings operators, CRDs and cluster
-  roles, which a w8s app install does not create today. A cluster admin
-  installs it with helm install (the chart's README); installing it from
-  w8s needs a permission for platform charts that is not decided yet.
+  Whoever installs it is in effect a cluster admin: the chart brings
+  operators, CRDs and cluster roles. Either a cluster admin runs helm
+  install (the chart's README), or the cluster's agent (0.46.14 or later)
+  is installed with capabilities.apps.vmPlatform=true and it deploys from
+  here. That setting binds the agent to cluster-admin, and every app
+  install on the cluster then runs with it, not only this one; it is off
+  unless you set it.
 tags: [KubeVirt, CDI, Virtual machines, Multus, Helm]
 category: other
 namespace: vm-platform
