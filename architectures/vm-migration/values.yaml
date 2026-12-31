@@ -1,0 +1,105 @@
+# One release per VM. Install it once for each VM you move, in the VM's own
+# namespace. Before you start, see the README: what to install first, what
+# the cluster must be able to reach, and where to find each value below.
+#
+# A complete example for an exported disk image (source: http):
+#
+#   source: http
+#   disks:
+#     - name: root
+#       size: 40Gi                                   # >= provisioned size
+#       url: https://files.example.com/journal-disk1.qcow2
+#   cpu: {cores: 2}
+#   memory: 4Gi
+#   ports:
+#     - {name: http, port: 80}
+#
+# And straight from vCenter (source: vddk), with the VM powered off:
+#
+#   source: vddk
+#   vddk:
+#     url: https://vcenter.example.com/sdk
+#     uuid: 4214d1a5-6f0e-...                         # the VM's BIOS UUID
+#     thumbprint: "AA:BB:CC:..."                     # vCenter's SHA-1
+#     secretName: vcenter-readonly                   # made before install
+#     initImageURL: registry.example.com/vddk:8.0.3  # you build this
+#   disks:
+#     - name: root
+#       size: 40Gi
+#       backingFile: "[datastore1] journal/journal.vmdk"
+
+# The VM's name in Kubernetes. Empty: the release name.
+name: ""
+
+# Where the disks come from:
+#   http  a disk image you exported and serve over HTTPS: qcow2 or raw,
+#         optionally .gz or .xz. Convert a .vmdk first:
+#           qemu-img convert -O qcow2 in.vmdk out.qcow2
+#   vddk  read straight from vCenter with VMware's VDDK. The VM must be
+#         powered off for the whole copy.
+source: http
+
+# Only for source: vddk. Every key is then required.
+vddk:
+  # vCenter's SDK endpoint: https://<vcenter>/sdk
+  url: ""
+  # The VM's BIOS UUID. vSphere: the VM's config.uuid (PowerCLI:
+  # (Get-VM name).ExtensionData.Config.Uuid). RVTools: the "VM UUID" column.
+  uuid: ""
+  # The SHA-1 fingerprint of vCenter's TLS certificate, as AA:BB:...:
+  #   openssl s_client -connect <vcenter>:443 </dev/null 2>/dev/null \
+  #     | openssl x509 -noout -fingerprint -sha1
+  thumbprint: ""
+  # The name of a Secret in this release's namespace with the user name in
+  # `accessKeyId` and the password in `secretKey`, of a read-only vCenter
+  # account. Create it before installing. Never put the password here:
+  # values are stored in the deployment's record.
+  secretName: ""
+  # A container image holding VMware's VDDK, which you build and push to a
+  # registry the cluster can pull from (VMware's licence does not let us
+  # ship it). CDI's docs: "Create a VDDK image".
+  initImageURL: ""
+
+# The VM's disks, boot disk first. One entry per virtual disk.
+#   name         a short name: root, data, ...
+#   size         at least the disk's provisioned size in vSphere (Gi)
+#   backingFile  vddk: the disk's path as vSphere shows it,
+#                "[datastore] folder/vm.vmdk" (the VM's Edit settings, or
+#                RVTools' vDisk tab, "Path")
+#   url          http: where the exported image is served
+disks: []
+
+# Empty: the cluster's default StorageClass.
+storageClassName: ""
+
+# As the VM had in vSphere.
+cpu:
+  cores: 2
+memory: 4Gi
+
+# bios or efi: what the VM booted with in vSphere (Edit settings > VM
+# Options > Boot Options > Firmware).
+firmware: bios
+
+# sata and e1000e boot a guest that has no virtio drivers, which is most
+# VMware guests (Windows always, many RHEL initramfs images). Switch to
+# virtio after installing its drivers in the guest: it is faster.
+diskBus: sata
+nicModel: e1000e
+
+# pod: the pod network, masqueraded; publish it with an HTTPRoute like any
+# Service. Or the name of a Multus NetworkAttachmentDefinition, so the VM
+# keeps its address on its VLAN (w8s-vm-platform's multus.enabled).
+network: pod
+# Keep the vSphere MAC, for licences bound to it or DHCP reservations.
+macAddress: ""
+
+# Halted: imported, not started, so you check it first, then
+# `virtctl start <name>`. Always: start it as soon as the disks are in.
+runStrategy: Halted
+
+# Ports for a Service in front of the VM (network: pod only).
+#   - name: http
+#     port: 80
+#     targetPort: 8080   # optional, defaults to port
+ports: []
