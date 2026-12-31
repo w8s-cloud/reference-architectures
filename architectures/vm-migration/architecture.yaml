@@ -2,26 +2,49 @@ name: Move VMs from vSphere
 tagline: One VM at a time from vSphere into KubeVirt, for the VMs that cannot be containerised yet - CDI copies the disks, no migration operator.
 description: |
   For the VMs that stay VMs for now, after the software that can move has
-  moved off them. Each install brings one VM: CDI copies its disks
-  straight from vCenter (VDDK, the VM powered off) or from an exported
-  disk image, and a KubeVirt VirtualMachine boots from them on the
-  cluster's nodes. The vSphere VM stays, powered off, as the way back.
+  moved off them. Each install brings one VM: CDI copies its disks from
+  an exported disk image (http) or straight from vCenter (vddk), and a
+  KubeVirt VirtualMachine boots from them on the cluster's nodes. The
+  vSphere VM stays, powered off, as the way back.
 
-  The VM boots with SATA disks and an e1000e NIC, so a VMware guest needs
-  no new drivers; switch to virtio once its drivers are installed. It runs
-  on the pod network and is published with an HTTPRoute like any Service,
-  or keeps its address on its VLAN through Multus.
+  Before you start
+  - Install "VMs on Kubernetes" on the same cluster, and a default
+    StorageClass with room for the VM's disks.
+  - The cluster's agent must allow VMs in app installs
+    (capabilities.apps.vms, agent 0.46.14 or later).
+  - The cluster must reach, outbound: for http, the server with the
+    image (443); for vddk, vCenter (443), every ESXi host holding the
+    VM's disks (902) and the registry with your VDDK image.
+  - For vddk: a read-only vCenter account and a VDDK image you build
+    (VMware's licence does not let us ship it).
 
-  It needs the VMs on Kubernetes architecture on the same cluster, and the
-  cluster's agent must allow VMs in app installs
-  (capabilities.apps.vms). For the vddk source, a read-only vCenter
-  account and a VDDK image the customer builds (VMware's licence does not
-  let us ship it).
+  Steps, per VM
+  1. Power the VM off in vSphere. Keep it: it is the way back.
+  2. http: export its disks, convert each to qcow2
+     (qemu-img convert -O qcow2 in.vmdk out.qcow2) and serve them over
+     HTTPS. vddk: note its BIOS UUID, vCenter's certificate thumbprint
+     and each disk's "[datastore] folder/vm.vmdk" path.
+  3. vddk only: create the credentials Secret in the VM's namespace
+     (keys accessKeyId and secretKey). The chart's README shows how. The
+     password never goes in the values.
+  4. Deploy here, one deployment per VM, with the namespace and name of
+     the VM. Start from the example values: list the disks boot disk
+     first, with sizes at least as large as in vSphere, and set CPU,
+     memory and firmware as the VM had them. "What this chart takes"
+     explains every value and where to find it.
+  5. Wait for the disks to import, then start the VM (virtctl start
+     <name>) and check it. It boots with SATA disks and an e1000e NIC,
+     so a VMware guest needs no new drivers; switch to virtio once its
+     drivers are installed.
+  6. Publish it with an HTTPRoute to its Service, or keep its VLAN
+     address with network set to a Multus network.
 
-  Not covered: warm migration, guest conversion with virt-v2v, and bulk
-  plans. For those, Forklift, installed outside w8s, as part of a spike.
-  The migration inventory (an RVTools export, a path and a wave per VM)
-  will be part of this entry; it is not built yet.
+  Not covered: warm migration (the VM is off for the whole copy), guest
+  conversion with virt-v2v, and bulk plans. For those, Forklift,
+  installed outside w8s, as part of a spike. The migration inventory (an
+  RVTools export, a path and a wave per VM) is not built yet.
+
+  Not yet tested on a real cluster or vCenter.
 tags: [KubeVirt, CDI, vSphere, Migration, VMware exit]
 category: other
 namespace: vm-migration
@@ -29,4 +52,19 @@ logo: logo.svg
 source: https://github.com/w8s-cloud/charts/tree/main/charts/w8s-vm-import
 chart:
   url: oci://oci.w8s.cloud/charts/w8s-vm-import
-  version: 0.1.0
+  version: 0.1.1
+values:
+  # An example for an exported disk image: replace the URL, size, CPU and
+  # memory with the VM's own. For vddk, see "What this chart takes".
+  source: http
+  disks:
+    - name: root
+      size: 40Gi
+      url: https://files.example.com/my-vm-disk1.qcow2
+  cpu:
+    cores: 2
+  memory: 4Gi
+  firmware: bios
+  ports:
+    - name: http
+      port: 80
